@@ -139,78 +139,68 @@ def solve(cells, T):
     nb = [999]
     tt = {}
 
-    def dfs(board, blank, g, prev, md, s0, s1, s2, bound,
-            code=code, mask=mask, res=res, T=T, NB2=NB2, tt=tt,
-            ttget=tt.get, LOW=LOW, GOAL=GOAL, nb=nb):
-        if board == GOAL:
-            return g
-        old = ttget(board)
-        if old is not None and old <= g:
-            return None
-        tt[board] = g
-        ng = g + 1
-        nextb = 999
-        for t, tt2, sh, deltas in NB2[blank]:
-            if t == prev:
+    def dfs(board,blank,g,prev,md,s0,s1,s2,bound,code=code,mask=mask,res=res,T=T,NB2=NB2,tt=tt,ttget=tt.get,LOW=LOW,GOAL=GOAL,nb=nb,):
+        if board==GOAL: return g
+        old=ttget(board)
+        if old is not None and old<=g: return None
+        tt[board]=g
+        ng=g+1; nextb=999
+        for t,tt2,sh,deltas in NB2[blank]:
+            if t==prev: continue
+            tile=(board>>sh)&15
+            g0,g1,g2,cd0,cd1,cd2,mk0,mk1,mk2,mdd,bdelta=deltas[tile]
+            oc0,om0,or0=code[g0],mask[g0],res[g0]
+            oc1,om1,or1=code[g1],mask[g1],res[g1]
+            oc2,om2,or2=code[g2],mask[g2],res[g2]
+            nc0=oc0+cd0; nm0=om0^mk0; ii=nc0*11+(t-(nm0&LOW[t]).bit_count()); nr0=(T[g0][ii>>2]>>((ii&3)<<1))&3
+            nc1=oc1+cd1; nm1=om1^mk1; ii=nc1*11+(tt2-(nm1&LOW[tt2]).bit_count()); nr1=(T[g1][ii>>2]>>((ii&3)<<1))&3
+            nc2=oc2+cd2; nm2=om2^mk2; ii=nc2*11+(t-(nm2&LOW[t]).bit_count()); nr2=(T[g2][ii>>2]>>((ii&3)<<1))&3
+            ns0=s0+nr0-or0; ns1=s1+nr1-or1; ns2=s2+nr2-or2; nmd=md+mdd
+            sm=ns0
+            if ns1>sm: sm=ns1
+            if ns2>sm: sm=ns2
+            f=ng+nmd+2*sm
+            if f>bound:
+                if f<nextb: nextb=f
                 continue
-            tile = (board >> sh) & 15
-            (g0, g1, g2, cd0, cd1, cd2,
-             mk0, mk1, mk2, mdd, bdelta) = deltas[tile]
-            oc0, om0, or0 = code[g0], mask[g0], res[g0]
-            oc1, om1, or1 = code[g1], mask[g1], res[g1]
-            oc2, om2, or2 = code[g2], mask[g2], res[g2]
-            nc0 = oc0 + cd0
-            nm0 = om0 ^ mk0
-            ii = nc0 * 11 + (t - (nm0 & LOW[t]).bit_count())
-            nr0 = (T[g0][ii >> 2] >> ((ii & 3) << 1)) & 3
-            nc1 = oc1 + cd1
-            nm1 = om1 ^ mk1
-            ii = nc1 * 11 + (tt2 - (nm1 & LOW[tt2]).bit_count())
-            nr1 = (T[g1][ii >> 2] >> ((ii & 3) << 1)) & 3
-            nc2 = oc2 + cd2
-            nm2 = om2 ^ mk2
-            ii = nc2 * 11 + (t - (nm2 & LOW[t]).bit_count())
-            nr2 = (T[g2][ii >> 2] >> ((ii & 3) << 1)) & 3
-            ns0 = s0 + nr0 - or0
-            ns1 = s1 + nr1 - or1
-            ns2 = s2 + nr2 - or2
-            nmd = md + mdd
-            sm = ns0
-            if ns1 > sm:
-                sm = ns1
-            if ns2 > sm:
-                sm = ns2
-            f = ng + nmd + 2 * sm
-            if f <= bound:
-                code[g0] = nc0
-                mask[g0] = nm0
-                res[g0] = nr0
-                code[g1] = nc1
-                mask[g1] = nm1
-                res[g1] = nr1
-                code[g2] = nc2
-                mask[g2] = nm2
-                res[g2] = nr2
-                r = dfs(board + bdelta,
-                        t, ng, blank, nmd, ns0, ns1, ns2, bound)
-                code[g0] = oc0
-                mask[g0] = om0
-                res[g0] = or0
-                code[g1] = oc1
-                mask[g1] = om1
-                res[g1] = or1
-                code[g2] = oc2
-                mask[g2] = om2
-                res[g2] = or2
-                if r is not None:
-                    return r
-                if nb[0] < nextb:
-                    nextb = nb[0]
-            elif f < nextb:
-                nextb = f
-        nb[0] = nextb
-        return None
-
+            nboard=board+bdelta
+            if nboard==GOAL: return ng
+            # apply first move
+            code[g0]=nc0; mask[g0]=nm0; res[g0]=nr0
+            code[g1]=nc1; mask[g1]=nm1; res[g1]=nr1
+            code[g2]=nc2; mask[g2]=nm2; res[g2]=nr2
+            # second ply inline
+            ng2=ng+1
+            for t2,tt22,sh2,deltas2 in NB2[t]:
+                if t2==blank: continue
+                tile2=(nboard>>sh2)&15
+                h0,h1,h2,cd0b,cd1b,cd2b,mk0b,mk1b,mk2b,mddb,bdeltab=deltas2[tile2]
+                oc0b,om0b,or0b=code[h0],mask[h0],res[h0]
+                oc1b,om1b,or1b=code[h1],mask[h1],res[h1]
+                oc2b,om2b,or2b=code[h2],mask[h2],res[h2]
+                nc0b=oc0b+cd0b; nm0b=om0b^mk0b; ii=nc0b*11+(t2-(nm0b&LOW[t2]).bit_count()); nr0b=(T[h0][ii>>2]>>((ii&3)<<1))&3
+                nc1b=oc1b+cd1b; nm1b=om1b^mk1b; ii=nc1b*11+(tt22-(nm1b&LOW[tt22]).bit_count()); nr1b=(T[h1][ii>>2]>>((ii&3)<<1))&3
+                nc2b=oc2b+cd2b; nm2b=om2b^mk2b; ii=nc2b*11+(t2-(nm2b&LOW[t2]).bit_count()); nr2b=(T[h2][ii>>2]>>((ii&3)<<1))&3
+                ns0b=ns0+nr0b-or0b; ns1b=ns1+nr1b-or1b; ns2b=ns2+nr2b-or2b; nmdb=nmd+mddb
+                smb=ns0b
+                if ns1b>smb: smb=ns1b
+                if ns2b>smb: smb=ns2b
+                fb=ng2+nmdb+2*smb
+                if fb<=bound:
+                    code[h0]=nc0b; mask[h0]=nm0b; res[h0]=nr0b
+                    code[h1]=nc1b; mask[h1]=nm1b; res[h1]=nr1b
+                    code[h2]=nc2b; mask[h2]=nm2b; res[h2]=nr2b
+                    r=dfs(nboard+bdeltab,t2,ng2,t,nmdb,ns0b,ns1b,ns2b,bound)
+                    code[h0]=oc0b; mask[h0]=om0b; res[h0]=or0b
+                    code[h1]=oc1b; mask[h1]=om1b; res[h1]=or1b
+                    code[h2]=oc2b; mask[h2]=om2b; res[h2]=or2b
+                    if r is not None: return r
+                    if nb[0]<nextb: nextb=nb[0]
+                elif fb<nextb: nextb=fb
+            code[g0]=oc0; mask[g0]=om0; res[g0]=or0
+            code[g1]=oc1; mask[g1]=om1; res[g1]=or1
+            code[g2]=oc2; mask[g2]=om2; res[g2]=or2
+        nb[0]=nextb; return None
     bound = md + 2 * max(sums)
     while True:
         nb[0] = 999
