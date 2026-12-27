@@ -3,15 +3,15 @@
 Method (all answers are proven optimal by exact search):
   * Two disjoint additive pattern-database partitions of the 15 tiles into
     three groups of five, each also read through the board transpose, give
-    four admissible heuristic readings.  For one reading the bound is
+    three admissible heuristic readings.  For one reading the bound is
         Manhattan distance + 2 * sum of per-group residuals,
     where a group's residual is (pattern-database value - Manhattan
-    distance of that group's tiles) / 2, capped at 2.  The pattern
+    distance of that group's tiles) / 2, capped at 3.  The pattern
     database of a group is the exact abstract distance in which moving a
     pattern tile costs 1 and moving the blank through a non-pattern tile
     costs 0, so the uncapped sum is the standard additive disjoint
-    pattern-database bound; capping a residual at 2 only lowers it.
-    The maximum of the four readings is admissible and consistent.
+    pattern-database bound; capping a residual at 3 only lowers it.
+    The maximum of the three readings is admissible and consistent.
   * Iterative-deepening A* (IDA*) with a transposition table proves the
     optimum: the bound starts at the heuristic value and rises to the
     smallest exceeded f-value until a solution is reached, so no shorter
@@ -38,17 +38,17 @@ NB = [(1, 4), (0, 2, 5), (1, 3, 6), (2, 7), (0, 5, 8), (1, 4, 6, 9),
 TRANS = [(c % 4) * 4 + c // 4 for c in range(16)]
 LOW = [(1 << i) - 1 for i in range(16)]
 GOAL = sum(t << (4 * (t - 1)) for t in range(1, 16))
-READINGS = [(0, False), (0, True), (1, False), (1, True)]
+READINGS = [(0, False), (0, True), (1, False)]
 
-GRP = [[0] * 16 for _ in range(4)]
-SLOT = [[0] * 16 for _ in range(4)]
+GRP = [[0] * 16 for _ in range(3)]
+SLOT = [[0] * 16 for _ in range(3)]
 for _r, (_pi, _dual) in enumerate(READINGS):
     for _gi, _g in enumerate(PARTS[_pi]):
         for _si, _t in enumerate(_g):
             _tile = TAU[_t] if _dual else _t
             GRP[_r][_tile] = _r * 3 + _gi
             SLOT[_r][_tile] = _si
-G0, G1, G2, G3 = GRP
+G0, G1, G2 = GRP
 
 MDD = [0] * 4096
 for _tile in range(1, 16):
@@ -76,8 +76,8 @@ for _r, (_pi, _dual) in enumerate(READINGS):
                     _mk[_i] = (1 << _blank) | (1 << _t)
     CD.append(_cd)
     MDK.append(_mk)
-CD0, CD1, CD2, CD3 = CD
-MK0, MK1, MK2, MK3 = MDK
+CD0, CD1, CD2 = CD
+MK0, MK1, MK2 = MDK
 
 NB2 = []
 for _blank in range(16):
@@ -87,9 +87,9 @@ for _blank in range(16):
         for _tile in range(1, 16):
             _i = (_tile << 8) | (_blank << 4) | _t
             _deltas[_tile] = (
-                GRP[0][_tile], GRP[1][_tile], GRP[2][_tile], GRP[3][_tile],
-                CD0[_i], CD1[_i], CD2[_i], CD3[_i],
-                MK0[_i], MK1[_i], MK2[_i], MK3[_i],
+                GRP[0][_tile], GRP[1][_tile], GRP[2][_tile],
+                CD0[_i], CD1[_i], CD2[_i],
+                MK0[_i], MK1[_i], MK2[_i],
                 MDD[(_tile << 8) | (_t << 4) | _blank],
                 (_tile << (4 * _blank)) - (_tile << (4 * _t)))
         _lst.append((_t, TRANS[_t], 4 * _t, _deltas))
@@ -102,9 +102,9 @@ def load_tables():
         blob = lzma.decompress(base64.b64decode(fh.read()))
     size = len(blob) // 6
     raw = [blob[i * size:(i + 1) * size] for i in range(6)]
-    # Reading order: partition 0, its transpose, partition 1, its transpose.
+    # Reading order: partition 0, its transpose, partition 1.
     return [raw[0], raw[1], raw[2], raw[0], raw[1], raw[2],
-            raw[3], raw[4], raw[5], raw[3], raw[4], raw[5]]
+            raw[3], raw[4], raw[5]]
 
 
 def solve(cells, T):
@@ -117,10 +117,10 @@ def solve(cells, T):
         if t:
             md += abs(cell // 4 - (t - 1) // 4) + abs(cell % 4 - (t - 1) % 4)
     blank = pos[0]
-    code = [0] * 12
-    mask = [0] * 12
-    res = [0] * 12
-    sums = [0] * 4
+    code = [0] * 9
+    mask = [0] * 9
+    res = [0] * 9
+    sums = [0] * 3
     for r, (pi, dual) in enumerate(READINGS):
         for gi, g in enumerate(PARTS[pi]):
             c = 0
@@ -139,7 +139,7 @@ def solve(cells, T):
     nb = [999]
     tt = {}
 
-    def dfs(board, blank, g, prev, md, s0, s1, s2, s3, bound,
+    def dfs(board, blank, g, prev, md, s0, s1, s2, bound,
             code=code, mask=mask, res=res, T=T, NB2=NB2, tt=tt,
             ttget=tt.get, LOW=LOW, GOAL=GOAL, nb=nb):
         if board == GOAL:
@@ -154,12 +154,11 @@ def solve(cells, T):
             if t == prev:
                 continue
             tile = (board >> sh) & 15
-            (g0, g1, g2, g3, cd0, cd1, cd2, cd3,
-             mk0, mk1, mk2, mk3, mdd, bdelta) = deltas[tile]
+            (g0, g1, g2, cd0, cd1, cd2,
+             mk0, mk1, mk2, mdd, bdelta) = deltas[tile]
             oc0, om0, or0 = code[g0], mask[g0], res[g0]
             oc1, om1, or1 = code[g1], mask[g1], res[g1]
             oc2, om2, or2 = code[g2], mask[g2], res[g2]
-            oc3, om3, or3 = code[g3], mask[g3], res[g3]
             nc0 = oc0 + cd0
             nm0 = om0 ^ mk0
             ii = nc0 * 11 + (t - (nm0 & LOW[t]).bit_count())
@@ -172,22 +171,15 @@ def solve(cells, T):
             nm2 = om2 ^ mk2
             ii = nc2 * 11 + (t - (nm2 & LOW[t]).bit_count())
             nr2 = (T[g2][ii >> 2] >> ((ii & 3) << 1)) & 3
-            nc3 = oc3 + cd3
-            nm3 = om3 ^ mk3
-            ii = nc3 * 11 + (tt2 - (nm3 & LOW[tt2]).bit_count())
-            nr3 = (T[g3][ii >> 2] >> ((ii & 3) << 1)) & 3
             ns0 = s0 + nr0 - or0
             ns1 = s1 + nr1 - or1
             ns2 = s2 + nr2 - or2
-            ns3 = s3 + nr3 - or3
             nmd = md + mdd
             sm = ns0
             if ns1 > sm:
                 sm = ns1
             if ns2 > sm:
                 sm = ns2
-            if ns3 > sm:
-                sm = ns3
             f = ng + nmd + 2 * sm
             if f <= bound:
                 code[g0] = nc0
@@ -199,11 +191,8 @@ def solve(cells, T):
                 code[g2] = nc2
                 mask[g2] = nm2
                 res[g2] = nr2
-                code[g3] = nc3
-                mask[g3] = nm3
-                res[g3] = nr3
                 r = dfs(board + bdelta,
-                        t, ng, blank, nmd, ns0, ns1, ns2, ns3, bound)
+                        t, ng, blank, nmd, ns0, ns1, ns2, bound)
                 code[g0] = oc0
                 mask[g0] = om0
                 res[g0] = or0
@@ -213,9 +202,6 @@ def solve(cells, T):
                 code[g2] = oc2
                 mask[g2] = om2
                 res[g2] = or2
-                code[g3] = oc3
-                mask[g3] = om3
-                res[g3] = or3
                 if r is not None:
                     return r
                 if nb[0] < nextb:
@@ -230,7 +216,7 @@ def solve(cells, T):
         nb[0] = 999
         tt.clear()
         r = dfs(board, blank, 0, -1, md, sums[0], sums[1], sums[2],
-                sums[3], bound)
+                bound)
         if r is not None:
             return r
         bound = nb[0]
